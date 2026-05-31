@@ -25,7 +25,7 @@ class BleBoxPlatform {
     // Implement for DynamicPlatformPlugin
     configureAccessory(accessory) {
         const bleboxContext = accessory.context.blebox;
-        const deviceType = bleboxContext.device.type || bleboxContext.type || "";
+        const deviceType = bleboxContext.device.product || bleboxContext.device.type || bleboxContext.type || "";
         const accessoryWrapperFactory = getBleBoxAccessoryWrapperFactories(deviceType.toLowerCase(), bleboxContext, accessory.services);
         if (accessoryWrapperFactory) {
             const accessoryWrapper = accessoryWrapperFactory.restore(accessory, this.log, this.api);
@@ -167,7 +167,7 @@ class BleBoxPlatform {
     checkSpecificStateAndAddAccessory(deviceInfo) {
         var ipAddress = deviceInfo.ip;
         var self = this;
-        var deviceType = deviceInfo.type.toLowerCase();
+        var deviceType = (deviceInfo.product || deviceInfo.type).toLowerCase();
         let accessoryWrapperFactory = getBleBoxAccessoryWrapperFactories(deviceType);
         if (accessoryWrapperFactory) {
             communication.send(accessoryWrapperFactory.checkStateCommand, ipAddress, {
