@@ -12,7 +12,9 @@
     {
       "platform": "BleBoxPlatform",
       "name": "SomePlatformName",
-      "NEXT_SCAN_DELAY_IN_MIN" : 0
+      "NEXT_SCAN_DELAY_IN_MIN" : 0,
+      "SCAN_RANGES": ["10.0.40.0/24", "10.0.30.100-10.0.30.150", "10.0.99.7"],
+      "SCAN_LOCAL_NETWORKS": false
     }
 
   ],

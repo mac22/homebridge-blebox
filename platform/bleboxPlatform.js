@@ -1,6 +1,7 @@
 var os = require('os');
 var communication = require("./../common/communication");
 var bleboxCommands = require("./../common/bleboxCommands");
+var ipHelper = require("./../common/ipHelper");
 var getBleBoxAccessoryWrapperFactories = require("./../blebox")
 
 class BleBoxPlatform {
@@ -8,6 +9,10 @@ class BleBoxPlatform {
         this.log = log;
         this.config = config;
         this.startNextScanDelayInMin = Number(this.config["NEXT_SCAN_DELAY_IN_MIN"]) || 0;
+        // when scan ranges are given we scan only them, unless local networks are explicitly requested too
+        this.scanLocalNetworks = this.config["SCAN_LOCAL_NETWORKS"] !== undefined
+            ? !!this.config["SCAN_LOCAL_NETWORKS"]
+            : !this.getConfiguredScanRanges().length;
         this.ipList = [];
         this.scanNextIpDelayInMs = 100;
         this.accessoriesWrapperList = [];
@@ -46,6 +51,43 @@ class BleBoxPlatform {
     };
 
     prepareIpListToScan() {
+        var configuredRanges = this.getConfiguredScanRanges();
+        for (var i = 0; i < configuredRanges.length; i++) {
+            this.addIpsFromRangeString(configuredRanges[i]);
+        }
+        if (this.scanLocalNetworks) {
+            this.addIpsFromLocalInterfaces();
+        }
+        if (this.ipList.length) {
+            this.log("Prepared %s ip addresses to scan.", this.ipList.length);
+        } else {
+            this.log("No ip addresses to scan! Check `SCAN_RANGES` in your config.json.");
+        }
+    };
+
+    getConfiguredScanRanges() {
+        var configuredRanges = this.config["SCAN_RANGES"];
+        if (!configuredRanges) {
+            return [];
+        }
+        return Array.isArray(configuredRanges) ? configuredRanges : [configuredRanges];
+    };
+
+    addIpsFromRangeString(rangeString) {
+        var range = ipHelper.parseRange(rangeString);
+        if (!range) {
+            this.log("Cannot parse scan range: %s (expected e.g. `10.0.40.0/24`, `10.0.40.10-10.0.40.60`, `10.0.40.10-60` or `10.0.40.13`)", rangeString);
+            return;
+        }
+        var addressesCount = ipHelper.rangeSize(range);
+        if (addressesCount > ipHelper.MAX_ADDRESSES_IN_RANGE) {
+            this.log("Scan range %s is too big (%s addresses, max %s) - skipped.", rangeString, addressesCount, ipHelper.MAX_ADDRESSES_IN_RANGE);
+            return;
+        }
+        this.addIpsFromRange(range);
+    };
+
+    addIpsFromLocalInterfaces() {
         var interfaces = os.networkInterfaces();
         for (var i in interfaces) {
             for (var j in interfaces[i]) {
@@ -59,50 +101,21 @@ class BleBoxPlatform {
     };
 
     addIpsFromInterface(netInterface) {
-        var maskArray = netInterface.netmask.split('.', 4);
-        var maskBitsCount = 0;
-        for (var i in maskArray) {
-            var maskNode = Number(maskArray[i]);
-            maskBitsCount += (((maskNode >>> 0).toString(2)).match(/1/g) || []).length;
-        }
+        var maskBitsCount = ipHelper.netmaskToBitsCount(netInterface.netmask);
         if (maskBitsCount > 16 && maskBitsCount < 32) {
-            var ipNumber = ipStringToNumber(netInterface.address);
+            var ipNumber = ipHelper.ipStringToNumber(netInterface.address);
             if (ipNumber) {
-                var firstPossibleIpNumber = ipNumber & ((-1 << (32 - maskBitsCount))); //network address
-                var lastPossibleIpNumber = firstPossibleIpNumber + Math.pow(2, (32 - maskBitsCount)) - 1; // broadcast address
-
-                var possibleIpAddressesCount = lastPossibleIpNumber - firstPossibleIpNumber;
-                // add all addresses except network and broadcast
-                for (var j = 1; j < possibleIpAddressesCount; j++) {
-                    var currentIpNumber = firstPossibleIpNumber + j;
-                    var currentIpString = ipNumberToString(currentIpNumber);
-                    if (this.ipList.indexOf(currentIpString) === -1) {
-                        this.ipList.push(currentIpString);
-                    }
-                }
+                this.addIpsFromRange(ipHelper.rangeFromCidr(ipNumber, maskBitsCount));
             }
         }
+    };
 
-        function ipNumberToString(ipNumber) {
-            var byte1 = (ipNumber >>> 24);
-            var byte2 = (ipNumber >>> 16) & 255;
-            var byte3 = (ipNumber >>> 8) & 255;
-            var byte4 = ipNumber & 255;
-            return (byte1 + '.' + byte2 + '.' + byte3 + '.' + byte4);
-        }
-
-        function ipStringToNumber(ipString) {
-            var split = ipString.split('.', 4);
-            if (split.length === 4) {
-                var myInt = (
-                    parseFloat(split[0] * 16777216)    /* 2^24 */
-                    + parseFloat(split[1] * 65536)        /* 2^16 */
-                    + parseFloat(split[2] * 256)        /* 2^8  */
-                    + parseFloat(split[3])
-                );
-                return myInt;
+    addIpsFromRange(range) {
+        var ipsFromRange = ipHelper.rangeToIpList(range);
+        for (var i = 0; i < ipsFromRange.length; i++) {
+            if (this.ipList.indexOf(ipsFromRange[i]) === -1) {
+                this.ipList.push(ipsFromRange[i]);
             }
-            return null;
         }
     };
 

@@ -38,7 +38,9 @@ Configuration sample (remove comments) :
             {
             "platform": "BleBoxPlatform", // Don't change this
             "name": "SomePlatformName" // Custom platform name
-            "NEXT_SCAN_DELAY_IN_MIN" : 0 // (Optional, default: 0) How often platfrom should scan network for blebox devices( 0 - only once at startup, Other value - number of minutes beetween scaning) 
+            "NEXT_SCAN_DELAY_IN_MIN" : 0, // (Optional, default: 0) How often platfrom should scan network for blebox devices( 0 - only once at startup, Other value - number of minutes beetween scaning) 
+            "SCAN_RANGES": ["10.0.40.0/24"], // (Optional) Address pools to scan for devices - useful when devices live in another subnet/VLAN than homebridge
+            "SCAN_LOCAL_NETWORKS": false // (Optional, default: true when SCAN_RANGES is not set, false when it is) Scan also subnets of local network interfaces
         }
 
     ],
@@ -46,6 +48,25 @@ Configuration sample (remove comments) :
     "accessories": []
 }
 ```
+
+## Scanning other subnets (SCAN_RANGES)
+
+By default the plugin scans only the subnets of the machine's own network interfaces. If your BleBox devices are in a different subnet or VLAN (homebridge can reach them by routing, but they are not on the same link), list the address pools explicitly:
+
+```json
+"SCAN_RANGES": [
+    "10.0.40.0/24",             // CIDR - network and broadcast addresses are skipped
+    "10.0.30.100-10.0.30.150",  // range between two addresses
+    "10.0.30.200-220",          // short range (last octet only)
+    "10.0.99.7"                 // single address
+]
+```
+
+Notes:
+* `SCAN_RANGES` accepts an array or a single string.
+* When `SCAN_RANGES` is set, local interface subnets are **not** scanned anymore. Set `"SCAN_LOCAL_NETWORKS": true` to scan both.
+* Invalid entries are logged and skipped; a single range bigger than 65536 addresses (e.g. `10.0.0.0/8`) is rejected - scanning it would take hours.
+* Addresses are probed one by one every 100 ms, so a `/24` takes about 25 seconds.
 
 # Usage
 
